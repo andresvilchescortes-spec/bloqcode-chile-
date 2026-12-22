@@ -42,6 +42,11 @@
       overflow-x: hidden;
     }
 
+    body.locked {
+      overflow: hidden;
+      height: 100vh;
+    }
+
     /* Fondo de estrellas con Canvas */
     #starfield {
       position: fixed;
@@ -50,6 +55,91 @@
       height: 100%;
       z-index: 0;
       pointer-events: none;
+    }
+
+    /* Pantalla de bienvenida (Gate de música) */
+    .welcome-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(circle at 50% 40%, rgba(38, 24, 58, 0.72), rgba(15, 12, 24, 0.92));
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: opacity 0.8s ease, visibility 0.8s ease;
+    }
+
+    .welcome-overlay.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .welcome-card {
+      max-width: 480px;
+      width: 100%;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 24px;
+      padding: 44px 32px;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .welcome-card h1 {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(2rem, 6vw, 2.8rem);
+      margin-bottom: 10px;
+    }
+
+    .welcome-text {
+      color: #cbd5e1;
+      font-size: 0.98rem;
+      margin-bottom: 30px;
+    }
+
+    .btn-start {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 15px 24px;
+      border-radius: 999px;
+      border: none;
+      background: linear-gradient(135deg, var(--accent), #e11d48);
+      color: #ffffff;
+      font-family: 'Inter', sans-serif;
+      font-size: 0.96rem;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 10px 28px rgba(244, 114, 182, 0.35);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .btn-start:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 34px rgba(244, 114, 182, 0.5);
+    }
+
+    .btn-skip {
+      margin-top: 18px;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.82rem;
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      transition: color 0.2s ease;
+    }
+
+    .btn-skip:hover {
+      color: var(--text-main);
     }
 
     .container {
@@ -65,6 +155,14 @@
       padding: 48px 36px;
       text-align: center;
       box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 0.9s ease 0.2s, transform 0.9s ease 0.2s;
+    }
+
+    .container.is-visible {
+      opacity: 1;
+      transform: translateY(0);
     }
 
     .eyebrow {
@@ -344,7 +442,16 @@
       font-weight: 500;
       cursor: pointer;
       box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
-      transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(10px);
+      transition: opacity 0.4s ease, visibility 0.4s ease, transform 0.25s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .music-toggle.is-visible {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
     }
 
     .music-toggle:hover {
@@ -411,7 +518,7 @@
     }
   </style>
 </head>
-<body>
+<body class="locked">
   <canvas id="starfield" aria-hidden="true"></canvas>
 
   <!-- Audio de fondo -->
@@ -419,16 +526,34 @@
     <source src="musica/nuestra-cancion.mp3" type="audio/mpeg">
   </audio>
 
+  <!-- Pantalla de bienvenida -->
+  <div class="welcome-overlay" id="welcomeOverlay">
+    <div class="welcome-card">
+      <div class="eyebrow">14 de febrero de 2009</div>
+      <h1>Andrés &amp; Nathalia</h1>
+      <p class="welcome-text">
+        Esta historia se disfruta mejor con música de fondo. Reproduce nuestra canción para comenzar.
+      </p>
+      <button type="button" class="btn-start" id="startBtn">
+        ▶ Reproduce nuestra música para continuar
+      </button>
+      <button type="button" class="btn-skip" id="skipBtn">
+        Entrar sin música por ahora
+      </button>
+    </div>
+  </div>
+
+  <!-- Botón flotante para pausar / reanudar -->
   <button type="button" class="music-toggle" id="musicBtn" aria-label="Reproducir o pausar nuestra canción">
     <span class="music-bars" aria-hidden="true">
       <span></span>
       <span></span>
       <span></span>
     </span>
-    <span id="musicLabel">Escuchar nuestra canción</span>
+    <span id="musicLabel">Reproducir canción</span>
   </button>
 
-  <main class="container">
+  <main class="container" id="mainContent">
     <div class="eyebrow">Cápsula del Tiempo • Viernes 13 → 14 de Febrero</div>
     <h1>Andrés &amp; Nathalia</h1>
     <p class="subtitle">
@@ -702,25 +827,50 @@
       requestAnimationFrame(animate);
     })();
 
-    // 2. Control de música de fondo
-    (function initMusic() {
+    // 2. Pantalla de bienvenida + Control de música
+    (function initExperience() {
       const audio = document.getElementById('bgMusic');
-      const btn = document.getElementById('musicBtn');
-      const label = document.getElementById('musicLabel');
+      const overlay = document.getElementById('welcomeOverlay');
+      const mainContent = document.getElementById('mainContent');
+      const startBtn = document.getElementById('startBtn');
+      const skipBtn = document.getElementById('skipBtn');
+      const musicBtn = document.getElementById('musicBtn');
+      const musicLabel = document.getElementById('musicLabel');
       audio.volume = 0.6;
 
-      btn.addEventListener('click', () => {
+      function enterPage() {
+        overlay.classList.add('is-hidden');
+        mainContent.classList.add('is-visible');
+        musicBtn.classList.add('is-visible');
+        document.body.classList.remove('locked');
+      }
+
+      startBtn.addEventListener('click', () => {
+        audio.play().then(() => {
+          musicBtn.classList.add('is-playing');
+          musicLabel.textContent = 'Pausar canción';
+        }).catch(() => {
+          musicLabel.textContent = 'Reproducir canción';
+        });
+        enterPage();
+      });
+
+      skipBtn.addEventListener('click', () => {
+        enterPage();
+      });
+
+      musicBtn.addEventListener('click', () => {
         if (audio.paused) {
           audio.play().then(() => {
-            btn.classList.add('is-playing');
-            label.textContent = 'Pausar canción';
+            musicBtn.classList.add('is-playing');
+            musicLabel.textContent = 'Pausar canción';
           }).catch(() => {
-            label.textContent = 'Agrega el MP3';
+            musicLabel.textContent = 'Agrega el MP3';
           });
         } else {
           audio.pause();
-          btn.classList.remove('is-playing');
-          label.textContent = 'Escuchar nuestra canción';
+          musicBtn.classList.remove('is-playing');
+          musicLabel.textContent = 'Reproducir canción';
         }
       });
     })();
